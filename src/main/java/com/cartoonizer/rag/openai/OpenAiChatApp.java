@@ -235,6 +235,7 @@ public class OpenAiChatApp extends javax.swing.JFrame {
         jLabelDocuments.setText(" ");
 
         btnMessages.setText("Messages");
+        btnMessages.setEnabled(false);
         btnMessages.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
                 listMessages(evt);

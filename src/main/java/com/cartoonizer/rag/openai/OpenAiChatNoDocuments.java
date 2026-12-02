@@ -100,12 +100,19 @@ public class OpenAiChatNoDocuments implements AiChatInterface {
                     .build();
         }
 
-        store = new PersistentStore();
-        chatMemory = MessageWindowChatMemory.builder()
-            .id(SESSION_UUID)
-            .maxMessages(20)
-            .chatMemoryStore(store) // <--- Connect the DB here
-            .build(); 
+        if (STORE_MESSAGES) {
+            store = new PersistentStore();
+            chatMemory = MessageWindowChatMemory.builder()
+                .id(SESSION_UUID)
+                .maxMessages(20)
+                .chatMemoryStore(store) // <--- Connect the DB here
+                .build(); 
+        } else {
+            chatMemory = MessageWindowChatMemory.builder()
+                .id(SESSION_UUID)
+                .maxMessages(20)
+                .build(); 
+        }
         return AiServices.builder(Assistant.class)
                 .chatModel(chatModel)
                 .chatMemory(chatMemory)

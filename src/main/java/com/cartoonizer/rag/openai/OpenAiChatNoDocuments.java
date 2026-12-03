@@ -2,12 +2,15 @@ package com.cartoonizer.rag.openai;
 
 import static com.cartoonizer.rag.openai.OpenAiChatApp.SESSION_UUID;
 import static com.cartoonizer.rag.openai.OpenAiChatWithAugmentorGeneric.STORE_MESSAGES;
+import com.cartoonizer.rag.questions.QuestionScreenGeneric;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
 import com.cartoonizer.rag.shared.Assistant;
+import com.cartoonizer.rag.utils.ApiKeys;
 import static com.cartoonizer.rag.utils.ApiKeys.CLAUDE_API_KEY;
 import static com.cartoonizer.rag.utils.ApiKeys.OPENAI_API_KEY;
+import com.cartoonizer.rag.utils.ModelNames;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
@@ -24,9 +27,22 @@ import java.util.List;
 public class OpenAiChatNoDocuments implements AiChatInterface {
 
     public static void main(String[] args) {
-//        OpenAiChatNoDocuments chat = new OpenAiChatNoDocuments(ApiKeys.OPENAI_API_KEY, ModelNames.CHAT_GPT_MINI);
-//        String answer = chat.askQuestion("Please, give an example of how to write an ACP-compatible AI Agent using langchain4j and Claude or OpenAI");
-//        System.out.println("ANSWER = " + answer);
+        OpenAiChatNoDocuments chat = new OpenAiChatNoDocuments(ApiKeys.OPENAI_API_KEY, ModelNames.CHAT_GPT_MINI);
+//        OpenAiChatNoDocuments chat = new OpenAiChatNoDocuments(ApiKeys.CLAUDE_API_KEY, ModelNames.CLAUDE_HAIKU);
+        String answer = chat.askQuestion(QuestionScreenGeneric.getQuestionScreenGeneric("Catalog", "com.example.app", "https://haikubarcelona.com/rest/", "catalogo_reducido.php", 
+                """
+                - Column with fillMaxWidth that encloses these components:
+                - Text component with text: Haiku. Libros, productos y cultura de Japón
+                - LazyVerticalGrid with 1 column in portrait screen and 2 columns in landscape.
+                - Each cell in the LazyVerticalGrid should be a Card composable with these components: 
+                - Text component `descripcion` with AppTitleModifier
+                - Text component `ampliacion` with AppContentModifier
+                """, 
+                """
+                CatalogItem should have 2 String fields: `descripcion` and `ampliacion`
+                """
+        ));
+        System.out.println("ANSWER = \n" + answer);
     }
     private String theApiKey;
     private String theModelName;
@@ -66,7 +82,7 @@ public class OpenAiChatNoDocuments implements AiChatInterface {
         }
         
         answer = aiMessage.text();
-        System.out.println("ANSWER = " + answer);
+//        System.out.println("ANSWER = \n" + answer);
         return answer;
     }
     public ChatModel chatModel;

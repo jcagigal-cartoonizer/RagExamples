@@ -1,0 +1,299 @@
+```kotlin
+// app/com/example/app/CatalogUiContract.kt
+package com.example.app
+
+import com.example.app.repository.CatalogItem
+
+sealed interface CatalogUiState {
+    data object Loading : CatalogUiState
+    data class Success(val items: List<CatalogItem>) : CatalogUiState
+    data class Error(val message: String) : CatalogUiState
+}
+
+sealed interface CatalogUiEvent {
+    data object LoadCatalog : CatalogUiEvent
+    data object RetryClicked : CatalogUiEvent
+}
+
+sealed interface CatalogUiEffect {
+    data class ShowMessage(val message: String) : CatalogUiEffect
+}
+```
+
+```kotlin
+// app/com/example/app/CatalogViewModel.kt
+package com.example.app
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.app.repository.CatalogRepository
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+
+class CatalogViewModel(
+    private val repository: CatalogRepository = CatalogRepository()
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow<CatalogUiState>(CatalogUiState.Loading)
+    val uiState: StateFlow<CatalogUiState> = _uiState.asStateFlow()
+
+    private val _effects = Channel<CatalogUiEffect>(Channel.BUFFERED)
+    val effects: Flow<CatalogUiEffect> = _effects.receiveAsFlow()
+
+    init {
+        onEvent(CatalogUiEvent.LoadCatalog)
+    }
+
+    fun onEvent(event: CatalogUiEvent) {
+        when (event) {
+            CatalogUiEvent.LoadCatalog,
+            CatalogUiEvent.RetryClicked -> loadCatalog()
+        }
+    }
+
+    private fun loadCatalog() {
+        viewModelScope.launch {
+            _uiState.value = CatalogUiState.Loading
+            repository.getCatalog()
+                .onSuccess { items ->
+                    _uiState.value = CatalogUiState.Success(items)
+                }
+                .onFailure { error ->
+                    val message = error.localizedMessage ?: "Unknown error"
+                    _uiState.value = CatalogUiState.Error(message)
+                    _effects.send(CatalogUiEffect.ShowMessage(message))
+                }
+        }
+    }
+}
+```
+
+```kotlin
+// app/com/example/app/CatalogScreen.kt
+package com.example.app
+
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.app.repository.CatalogItem
+
+@Composable
+fun CatalogScreen(
+    modifier: Modifier = Modifier,
+    viewModel: CatalogViewModel = viewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is CatalogUiEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
+        CatalogContent(
+            uiState = uiState,
+            onEvent = viewModel::onEvent,
+            modifier = Modifier.padding(innerPadding)
+        )
+    }
+}
+
+@Composable
+private fun CatalogContent(
+    uiState: CatalogUiState,
+    onEvent: (CatalogUiEvent) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val columns = if (isLandscape) 2 else 1
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Haiku. Libros, productos y cultura de Japón",
+            modifier = AppTextModifier,
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        when (uiState) {
+            CatalogUiState.Loading -> {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+
+            is CatalogUiState.Error -> {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = uiState.message,
+                        modifier = AppTextModifier,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Button(
+                        onClick = { onEvent(CatalogUiEvent.RetryClicked) },
+                        modifier = AppButtonModifier
+                    ) {
+                        Text(
+                            text = "Reintentar",
+                            modifier = AppTextModifier
+                        )
+                    }
+                }
+            }
+
+            is CatalogUiState.Success -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(uiState.items) { item ->
+                        CatalogCard(item = item)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogCard(item: CatalogItem) {
+    Card(
+        modifier = AppCardModifier,
+        elevation = CardDefaults.cardElevation(defaultElevation = AppCardElevation)
+    ) {
+        Text(
+            text = item.descripcion.orEmpty(),
+            modifier = AppTitleModifier,
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = item.ampliacion.orEmpty(),
+            modifier = AppContentModifier,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+```
+
+```kotlin
+// app/com/example/app/repository/CatalogRetrofitProvider.kt
+package com.example.app.repository
+
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+
+object CatalogRetrofitProvider {
+
+    private const val BASE_URL = "https://haikubarcelona.com/rest/"
+
+    private val retrofit: Retrofit by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    val apiService: CatalogApiService by lazy {
+        retrofit.create(CatalogApiService::class.java)
+    }
+}
+```
+
+```kotlin
+// app/com/example/app/repository/CatalogApiService.kt
+package com.example.app.repository
+
+import retrofit2.http.GET
+
+interface CatalogApiService {
+
+    @GET("catalogo_reducido.php")
+    suspend fun getCatalog(): CatalogList
+}
+```
+
+```kotlin
+// app/com/example/app/repository/CatalogList.kt
+package com.example.app.repository
+
+data class CatalogList(
+    val items: List<CatalogItem> = emptyList()
+)
+
+data class CatalogItem(
+    val descripcion: String? = null,
+    val ampliacion: String? = null
+)
+```
+
+```kotlin
+// app/com/example/app/repository/CatalogRepository.kt
+package com.example.app.repository
+
+class CatalogRepository(
+    private val apiService: CatalogApiService = CatalogRetrofitProvider.apiService
+) {
+
+    suspend fun getCatalog(): Result<List<CatalogItem>> = runCatching {
+        apiService.getCatalog().items
+    }
+}
+```
+

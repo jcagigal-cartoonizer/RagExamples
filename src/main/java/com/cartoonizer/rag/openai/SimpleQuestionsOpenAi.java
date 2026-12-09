@@ -35,10 +35,10 @@ public class SimpleQuestionsOpenAi {
                 """;
     
     public static final String OTHER = 
-                """
-                I want to process some kotlin source files to create a list of all classes, composables and variables.
-                How can I do that?
-                """;
+        """
+        what are the problems using AI to generate code
+                
+        """;
     
     public static void main(String[] args) {
         String documentsPath = "./files/example-files";
